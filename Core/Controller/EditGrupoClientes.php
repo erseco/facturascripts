@@ -62,16 +62,14 @@ class EditGrupoClientes extends EditController
         }
 
         $codes = $this->request->request->getArray('codes');
-        if (empty($codes) || false === is_array($codes)) {
-            Tools::log()->warning('no-selected-item');
+        if (false === is_array($codes)) {
             return;
         }
 
         $num = 0;
         $cliente = new Cliente();
         foreach ($codes as $code) {
-            // con solo datos propios, no se cambian los clientes de otro agente
-            if (false === $cliente->load($code) || false === $this->checkOwnerData($cliente)) {
+            if (false === $cliente->load($code)) {
                 continue;
             }
 
@@ -132,6 +130,15 @@ class EditGrupoClientes extends EditController
     {
         $this->addListView($viewName, 'Cliente', 'customers', 'fa-solid fa-users');
         $this->createViewCommon($viewName);
+
+        // add action button
+        $this->tab($viewName)->addButton([
+            'action' => 'remove-customer',
+            'color' => 'danger',
+            'confirm' => true,
+            'icon' => 'fa-solid fa-folder-minus',
+            'label' => 'remove-from-list'
+        ]);
     }
 
     /**
@@ -184,17 +191,6 @@ class EditGrupoClientes extends EditController
             case 'ListCliente':
                 $where = [Where::eq('codgrupo', $codgrupo)];
                 $view->loadData('', $where);
-
-                // botón quitar cliente, solamente si hay algún resultado
-                if ($view->count > 0) {
-                    $this->tab($viewName)->addButton([
-                        'action' => 'remove-customer',
-                        'color' => 'danger',
-                        'confirm' => true,
-                        'icon' => 'fa-solid fa-folder-minus',
-                        'label' => 'remove-from-list'
-                    ]);
-                }
                 break;
 
             case 'ListCliente-new':
@@ -218,16 +214,14 @@ class EditGrupoClientes extends EditController
         }
 
         $codes = $this->request->request->getArray('codes');
-        if (empty($codes) || false === is_array($codes)) {
-            Tools::log()->warning('no-selected-item');
+        if (false === is_array($codes)) {
             return;
         }
 
         $num = 0;
         $cliente = new Cliente();
         foreach ($codes as $code) {
-            // con solo datos propios, no se cambian los clientes de otro agente
-            if (false === $cliente->load($code) || false === $this->checkOwnerData($cliente)) {
+            if (false === $cliente->load($code)) {
                 continue;
             }
 

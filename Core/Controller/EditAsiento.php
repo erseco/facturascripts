@@ -119,12 +119,7 @@ class EditAsiento extends PanelController
      */
     private function applyMainFormData(Asiento &$model, array &$lines, bool $applyModal = false): void
     {
-        // si la petición llega sin datos (o no son válidos), no hay nada que aplicar
-        $formData = json_decode((string)$this->request->input('data', ''), true);
-        if (false === is_array($formData)) {
-            return;
-        }
-
+        $formData = json_decode($this->request->input('data'), true);
         AccountingHeaderHTML::apply($model, $formData);
         AccountingFooterHTML::apply($model, $formData);
         AccountingLineHTML::apply($model, $lines, $formData);

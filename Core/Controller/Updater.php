@@ -29,7 +29,6 @@ use FacturaScripts\Core\Internal\PhpExtensions;
 use FacturaScripts\Core\Internal\Plugin;
 use FacturaScripts\Core\Kernel;
 use FacturaScripts\Core\KernelException;
-use FacturaScripts\Core\Maintenance;
 use FacturaScripts\Core\Migrations;
 use FacturaScripts\Core\Plugins;
 use FacturaScripts\Core\Response;
@@ -47,9 +46,6 @@ class Updater extends Controller
 {
     const CORE_ZIP_FOLDER = 'facturascripts';
     const DEPLOY_PENDING_FILE = 'update_deploy_pending';
-
-    /** Archivo de MyFiles con la versión del núcleo que completó el último post-update. */
-    const DEPLOYED_VERSION_FILE = 'update_deployed_version';
     const UPDATE_CORE_URL = 'https://facturascripts.com/DownloadBuild';
 
     /** @var array */
@@ -57,9 +53,6 @@ class Updater extends Controller
 
     /** @var bool */
     public $justRegistered = false;
-
-    /** @var Plugin[] */
-    public $obsoletePlugins = [];
 
     /** @var Telemetry */
     public $telemetryManager;
@@ -94,18 +87,6 @@ class Updater extends Controller
     public static function getCoreVersion(): float
     {
         return Kernel::version();
-    }
-
-    /**
-     * Devuelve los plugins instalados que están marcados como obsoletos en la forja.
-     *
-     * @return Plugin[]
-     */
-    public static function getObsoletePlugins(): array
-    {
-        return array_values(array_filter(Plugins::list(), static function (Plugin $plugin): bool {
-            return $plugin->isObsolete();
-        }));
     }
 
     public static function getUpdateItems(): array
@@ -179,7 +160,6 @@ class Updater extends Controller
             }
         }
 
-        $this->obsoletePlugins = self::getObsoletePlugins();
         $this->execAction($action);
     }
 
@@ -199,33 +179,7 @@ class Updater extends Controller
         }
 
         Tools::log()->notice('reloading');
-        $url = $this->getClassName() . '?action=post-update&multireqtoken=' . $this->multiRequestProtection->newToken();
-        $this->redirect($url, 3);
-    }
-
-    /**
-     * Indica si se puede ejecutar el post-update. Tras actualizar el núcleo, la redirección la
-     * genera la versión anterior, que no envía el token del formulario: en ese caso la versión
-     * desplegada no coincide con la actual y se permite. En cualquier otro, se exige el token.
-     */
-    private function canPostUpdate(): bool
-    {
-        if ($this->deployedVersion() !== (string)Kernel::version()) {
-            return true;
-        }
-
-        // con el modo mantenimiento activo, index.php ya ha validado el token de mantenimiento
-        if (Maintenance::isActive() && '' !== $this->request->get(Maintenance::URL_PARAM, '')) {
-            return true;
-        }
-
-        return $this->validateFormToken();
-    }
-
-    private function deployedVersion(): string
-    {
-        $filePath = Tools::folder('MyFiles', self::DEPLOYED_VERSION_FILE);
-        return file_exists($filePath) ? trim((string)file_get_contents($filePath)) : '';
+        $this->redirect($this->getClassName() . '?action=post-update', 3);
     }
 
     private function deleteCrashFilesAction(): void
@@ -289,25 +243,6 @@ class Updater extends Controller
         Tools::settingsSave();
 
         Tools::log()->notice('record-updated-correctly');
-    }
-
-    /**
-     * Desactiva un plugin obsoleto. Solo admite plugins marcados como obsoletos en la forja.
-     */
-    private function disableObsoletePluginAction(): void
-    {
-        if (false === $this->validateFormToken()) {
-            return;
-        }
-
-        $pluginName = $this->request->input('plugin', '');
-        foreach ($this->obsoletePlugins as $plugin) {
-            if ($plugin->name === $pluginName && $plugin->enabled) {
-                Plugins::disable($plugin->name);
-                Cache::clear();
-                return;
-            }
-        }
     }
 
     /**
@@ -375,10 +310,6 @@ class Updater extends Controller
                 $this->disableBetaUpdatesAction();
                 return;
 
-            case 'disable-obsolete':
-                $this->disableObsoletePluginAction();
-                break;
-
             case 'download':
                 $this->downloadAction();
                 return;
@@ -415,17 +346,6 @@ class Updater extends Controller
 
         $this->updaterItems = self::getUpdateItems();
         $this->setCoreWarnings();
-    }
-
-    /**
-     * Desactiva el modo mantenimiento que activó la acción update, si esta petición es su continuación.
-     */
-    private function finishMaintenance(): void
-    {
-        // si la petición trae el token y ha llegado hasta aquí, index.php ya lo ha validado
-        if ('' !== $this->request->get(Maintenance::URL_PARAM, '')) {
-            Maintenance::disable();
-        }
     }
 
     private static function getUpdateItemsCore(): array
@@ -471,11 +391,6 @@ class Updater extends Controller
 
     private static function getUpdateItemsPlugin(Plugin $plugin): array
     {
-        // los plugins obsoletos no se actualizan
-        if ($plugin->isObsolete()) {
-            return [];
-        }
-
         $id = $plugin->forja('idplugin', 0);
         $fileName = 'update-' . $id . '.zip';
         $coreVersion = self::getCoreVersion();
@@ -560,22 +475,14 @@ class Updater extends Controller
 
     private function postUpdateAction(): void
     {
-        if (false === $this->canPostUpdate()) {
-            return;
-        }
-
         $plugName = $this->request->get('init', '');
         if ($plugName) {
             Plugins::deploy(true, true);
-            $this->finishMaintenance();
-            $this->saveDeployedVersion();
             return;
         }
 
         Migrations::run();
         Plugins::deploy(true, true);
-        $this->finishMaintenance();
-        $this->saveDeployedVersion();
 
         // informamos a la telemetría de la nueva versión del core y de la lista de plugins
         $this->telemetryManager->update(true);
@@ -601,11 +508,6 @@ class Updater extends Controller
         Tools::log()->warning('app-key-missing', [
             '%line%' => "define('FS_APP_KEY', '" . AppKey::generate() . "');"
         ]);
-    }
-
-    private function saveDeployedVersion(): void
-    {
-        file_put_contents(Tools::folder('MyFiles', self::DEPLOYED_VERSION_FILE), (string)Kernel::version());
     }
 
     private function setCoreWarnings(): void
@@ -634,8 +536,8 @@ class Updater extends Controller
                 continue;
             }
 
-            // ¿Hay actualización para el nuevo core? Los obsoletos no se actualizan
-            if (false === $plugin->isObsolete() && $plugin->forja('maxcore', 0) >= $newCore) {
+            // ¿Hay actualización para el nuevo core?
+            if ($plugin->forja('maxcore', 0) >= $newCore) {
                 $this->coreUpdateWarnings[$plugin->name] = Tools::trans('plugin-need-update', [
                     '%plugin%' => $plugin->name
                 ]);
@@ -681,19 +583,10 @@ class Updater extends Controller
             }
         }
 
-        // activamos el modo mantenimiento hasta que termine el post-update, para que el resto
-        // de peticiones, el cron y la cola de trabajos no ejecuten código a medio sustituir
-        $maintenance = Maintenance::enable();
-        $maintenanceToken = Maintenance::token();
-
         // extract core/plugin zip file
         $done = ($idItem == Forja::CORE_PROJECT_ID) ?
             $this->updateCore($zip, $fileName) :
             $this->updatePlugin($zip, $fileName);
-
-        if (false === $done && $maintenance) {
-            Maintenance::disable();
-        }
 
         if ($done) {
             // a partir de aquí no ejecutamos nada más en esta petición: las clases cargadas en memoria
@@ -710,14 +603,7 @@ class Updater extends Controller
             Cache::clear();
             $this->setTemplate(false);
             $this->response->setContent('reloading...');
-
-            // el post-update lleva el token para atravesar el modo mantenimiento
-            $url = $this->getClassName() . '?action=post-update&init=' . $init
-                . '&multireqtoken=' . $this->multiRequestProtection->newToken();
-            if ($maintenanceToken) {
-                $url .= '&' . Maintenance::URL_PARAM . '=' . $maintenanceToken;
-            }
-            $this->redirect($url, 3);
+            $this->redirect($this->getClassName() . '?action=post-update&init=' . $init, 3);
         }
     }
 

@@ -501,30 +501,21 @@ abstract class BaseView
      */
     protected function getCustomPageOption(string $viewName, $user = false): ?PageOption
     {
-        if (is_bool($user)) {
-            return PageOption::findWhere([
+        // no ordenamos por nick: MySQL y MariaDB colocan los NULL primero y PostgreSQL al final
+        if (false === is_bool($user)) {
+            $custom = PageOption::findWhere([
                 Where::eq('name', $viewName),
-                Where::isNull('nick'),
+                Where::eq('nick', $user->nick),
             ]);
-        }
-
-        // pedimos la del usuario y la general en una sola consulta y elegimos aquí: no ordenamos
-        // por nick porque MySQL y MariaDB colocan los NULL primero y PostgreSQL al final
-        $where = [
-            Where::eq('name', $viewName),
-            Where::sub([Where::eq('nick', $user->nick), Where::orIsNull('nick')]),
-        ];
-
-        $general = null;
-        foreach (PageOption::all($where) as $option) {
-            if (null !== $option->nick) {
-                return $option;
+            if (null !== $custom) {
+                return $custom;
             }
-
-            $general = $general ?? $option;
         }
 
-        return $general;
+        return PageOption::findWhere([
+            Where::eq('name', $viewName),
+            Where::isNull('nick'),
+        ]);
     }
 
     /**

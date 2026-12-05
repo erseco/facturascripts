@@ -152,46 +152,39 @@ final class PluginsDeploy
         }
 
         $content = file_get_contents($path);
+        $tokens = token_get_all($content);
 
-        // solo interesan los tokens anteriores a la primera clase, así que en lugar de tokenizar
-        // el archivo completo probamos con el código que hay hasta cada aparición de la palabra class
-        $pattern = '/(?<![a-zA-Z0-9_\x80-\xff$])class(?![a-zA-Z0-9_\x80-\xff\\\\])/i';
-        preg_match_all($pattern, $content, $matches, PREG_OFFSET_CAPTURE);
+        $isAbstract = false;
+        $foundClass = false;
 
-        foreach ($matches[0] as $num => $match) {
-            // si las primeras apariciones estaban en comentarios o cadenas, tokenizamos el archivo completo
-            $fullFile = $num >= 5;
-            $code = $fullFile ? $content : substr($content, 0, $match[1] + 5);
-            $isAbstract = false;
-
-            foreach (token_get_all($code) as $token) {
-                // Ignoramos los tokens que no son arrays (como ; o {)
-                if (!is_array($token)) {
-                    continue;
-                }
-
-                // Si encontramos la palabra clave abstract
-                if ($token[0] === T_ABSTRACT) {
-                    $isAbstract = true;
-                }
-
-                // Si encontramos la palabra clave class después de abstract (o sin abstract)
-                if ($token[0] === T_CLASS) {
-                    return $isAbstract ? 'abstract class' : 'class';
-                }
-
-                // Si encontramos otra palabra clave estructural, reseteamos la variable abstract
-                if (in_array($token[0], [T_FUNCTION, T_INTERFACE, T_TRAIT])) {
-                    $isAbstract = false;
-                }
+        foreach ($tokens as $i => $token) {
+            // Ignoramos los tokens que no son arrays (como ; o {)
+            if (!is_array($token)) {
+                continue;
             }
 
-            if ($fullFile) {
+            // Si encontramos la palabra clave abstract
+            if ($token[0] === T_ABSTRACT) {
+                $isAbstract = true;
+            }
+
+            // Si encontramos la palabra clave class después de abstract (o sin abstract)
+            if ($token[0] === T_CLASS) {
+                $foundClass = true;
                 break;
+            }
+
+            // Si encontramos otra palabra clave estructural, reseteamos la variable abstract
+            if (in_array($token[0], [T_FUNCTION, T_INTERFACE, T_TRAIT])) {
+                $isAbstract = false;
             }
         }
 
-        return '';
+        if (!$foundClass) {
+            return '';
+        }
+
+        return $isAbstract ? 'abstract class' : 'class';
     }
 
     private static function linkFile(string $fileName, string $folder, string $filePath): void

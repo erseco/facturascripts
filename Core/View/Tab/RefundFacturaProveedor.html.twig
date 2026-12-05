@@ -174,10 +174,8 @@
                             </tr>
                             </thead>
                             <tbody>
-                            {# las rectificativas se buscan una vez por documento, no en cada línea #}
-                            {% set hasRefunds = firstView.model.getRefunds() is not empty %}
                             {% for line in firstView.model.getLines() %}
-                                {% set refunded = hasRefunds ? line.refundedQuantity() : 0 %}
+                                {% set refunded = line.refundedQuantity() %}
                                 <tr>
                                     <td class="align-middle">
                                         <a href="{{ line.getProducto().url() }}">{{ line.referencia }}</a>

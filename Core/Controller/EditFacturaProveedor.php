@@ -161,9 +161,6 @@ class EditFacturaProveedor extends PurchasesController
         if (false === $invoice->load($this->request->query('code'))) {
             Tools::log()->warning('record-not-found');
             return true;
-        } elseif (false === $this->checkOwnerData($invoice)) {
-            Tools::log()->warning('access-denied');
-            return true;
         } elseif (false === $this->permissions->allowUpdate) {
             Tools::log()->warning('not-allowed-modify');
             return true;
@@ -192,9 +189,6 @@ class EditFacturaProveedor extends PurchasesController
         $invoice = new FacturaProveedor();
         if (false === $invoice->load($this->request->query('code'))) {
             Tools::log()->warning('record-not-found');
-            return true;
-        } elseif (false === $this->checkOwnerData($invoice)) {
-            Tools::log()->warning('access-denied');
             return true;
         } elseif (false === $this->permissions->allowUpdate) {
             Tools::log()->warning('not-allowed-modify');
@@ -306,9 +300,6 @@ class EditFacturaProveedor extends PurchasesController
         $invoice = new FacturaProveedor();
         if (false === $invoice->load($this->request->input('idfactura'))) {
             Tools::log()->warning('record-not-found');
-            return true;
-        } elseif (false === $this->checkOwnerData($invoice)) {
-            Tools::log()->warning('access-denied');
             return true;
         } elseif (false === $this->permissions->allowUpdate) {
             Tools::log()->warning('not-allowed-modify');
@@ -434,24 +425,14 @@ class EditFacturaProveedor extends PurchasesController
 
         $codes = $this->request->request->getArray('codes');
         $model = $this->activeTab()->model;
-        if (empty($codes) || false === $model instanceof ReciboProveedor) {
+        if (empty($codes) || empty($model)) {
             Tools::log()->warning('no-selected-item');
-            return true;
-        }
-
-        // solo se pueden pagar los recibos de la factura abierta, si el usuario tiene acceso a ella
-        $invoice = $this->getModel();
-        if (empty($invoice->id()) || false === $this->checkOwnerData($invoice)) {
-            Tools::log()->warning('access-denied');
             return true;
         }
 
         foreach ($codes as $code) {
             if (false === $model->loadFromCode($code)) {
                 Tools::log()->error('record-not-found');
-                continue;
-            } elseif ($model->idfactura != $invoice->idfactura) {
-                Tools::log()->warning('access-denied');
                 continue;
             }
 

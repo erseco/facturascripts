@@ -58,7 +58,7 @@ class WidgetLibrary extends BaseWidget
 
         if ($this->readonly()) {
             return '<div class="mb-3">'
-                . '<input type="hidden" id="' . $this->id . '" name="' . $this->fieldname . '" value="' . $this->escapeHtml($this->value) . '">'
+                . '<input type="hidden" id="' . $this->id . '" name="' . $this->fieldname . '" value="' . $this->value . '">'
                 . $labelHtml
                 . '<a href="' . $file->url() . '" class="btn w-100 btn-outline-secondary">'
                 . '<i class="' . $icon . ' fa-fw"></i> ' . ($file->filename ? $file->shortFileName() : Tools::trans('select'))
@@ -68,7 +68,7 @@ class WidgetLibrary extends BaseWidget
         }
 
         return '<div class="mb-3" id="' . $this->id . '">'
-            . '<input type="hidden" class="input-hidden" name="' . $this->fieldname . '" value="' . $this->escapeHtml($this->value) . '">'
+            . '<input type="hidden" class="input-hidden" name="' . $this->fieldname . '" value="' . $this->value . '">'
             . $labelHtml
             . '<a href="#" class="btn w-100 btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modal_' . $this->id . '">'
             . '<i class="' . $icon . ' fa-fw"></i> '
@@ -287,7 +287,7 @@ class WidgetLibrary extends BaseWidget
             . '<div class="col-6">' . $this->renderSortFilter() . '</div>'
             . '</div>'
             . '<div id="list_' . $this->id . '" class="row g-3 pt-3">'
-            . $this->renderFileList([], is_numeric($this->value) ? (int)$this->value : null, $this->id)
+            . $this->renderFileList([], $this->value, $this->id)
             . '</div>'
             . '</div>'
             . '<div class="modal-footer flex-column align-items-stretch p-3">'
