@@ -29,11 +29,9 @@ use FacturaScripts\Core\Model\Variante;
 use FacturaScripts\Core\Response;
 use FacturaScripts\Core\Template\ModelClass;
 use FacturaScripts\Core\Tools;
-use FacturaScripts\Core\Where;
 use FacturaScripts\Dinamic\Model\Asiento;
 use FacturaScripts\Dinamic\Model\Cliente;
 use FacturaScripts\Dinamic\Model\CodeModel;
-use FacturaScripts\Dinamic\Model\Contacto;
 use FacturaScripts\Dinamic\Model\Proveedor;
 use FacturaScripts\Dinamic\Model\User;
 
@@ -160,28 +158,17 @@ class CopyModel extends Controller
     {
         $this->setTemplate(false);
         $results = [];
+        $data = $this->request->request->all();
 
-        // solo se busca en clientes, contactos y proveedores
-        $sources = [
-            'Cliente' => Cliente::class,
-            'clientes' => Cliente::class,
-            'Contacto' => Contacto::class,
-            'contactos' => Contacto::class,
-            'Proveedor' => Proveedor::class,
-            'proveedores' => Proveedor::class,
-        ];
-        $source = (string)$this->request->input('source', '');
-        if (false === isset($sources[$source])) {
-            Tools::log()->error('invalid-autocomplete-source: ' . Tools::noHtml($source));
+        // validación de seguridad: solo permitir búsquedas en Cliente, Proveedor y Contacto
+        $allowedSources = ['Cliente', 'Contacto', 'Proveedor', 'clientes', 'contactos', 'proveedores'];
+        if (false === in_array($data['source'], $allowedSources, true)) {
+            Tools::log()->error('invalid-autocomplete-source: ' . $data['source']);
             $this->response->json($results);
             return;
         }
 
-        // los campos no se eligen desde la petición: siempre el código y la descripción del modelo,
-        // y si el usuario solo puede ver sus datos, solo sus registros
-        $model = new $sources[$source]();
-        $term = (string)$this->request->input('term', '');
-        foreach ($model->codeModelSearch($term, '', $this->getOwnerFilter($model)) as $value) {
+        foreach ($this->codeModel->search($data['source'], $data['fieldcode'], $data['fieldtitle'], $data['term']) as $value) {
             $results[] = [
                 'key' => Tools::fixHtml($value->code),
                 'value' => Tools::fixHtml($value->description)
@@ -189,25 +176,6 @@ class CopyModel extends Controller
         }
 
         $this->response->json($results);
-    }
-
-    /**
-     * Devuelve el filtro para que un usuario que solo puede ver sus datos
-     * no obtenga registros de otros agentes.
-     *
-     * @param ModelClass $model
-     */
-    protected function getOwnerFilter($model): array
-    {
-        if (false === $this->permissions->onlyOwnerData || false === $model->hasColumn('codagente')) {
-            return [];
-        }
-
-        // mantener alineado con SalesController::findCustomerAction()
-        return [
-            Where::eq('codagente', $this->user->codagente),
-            Where::isNotNull('codagente'),
-        ];
     }
 
     protected function loadModel(): bool
@@ -371,10 +339,6 @@ class CopyModel extends Controller
         $subject = new Cliente();
         if (false === $subject->load($this->request->input('codcliente'))) {
             Tools::log()->warning('record-not-found');
-            return;
-        } elseif (false === $this->checkOwnerData($subject)) {
-            // no permitimos crear documentos para clientes ajenos
-            Tools::log()->warning('access-denied');
             return;
         }
 

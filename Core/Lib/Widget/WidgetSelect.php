@@ -609,8 +609,7 @@ class WidgetSelect extends BaseWidget
                 }
             }
 
-            // los títulos pueden venir de la base de datos sin limpiar
-            $txt = Tools::noHtml(implode(', ', $array));
+            $txt = implode(', ', $array);
             if (mb_strlen($txt, 'UTF-8') < 20) {
                 return $txt;
             }
@@ -638,7 +637,6 @@ class WidgetSelect extends BaseWidget
             ];
         }
 
-        // el valor o su descripción pueden venir de la base de datos sin limpiar
-        return Tools::noHtml((string)$selected);
+        return $selected;
     }
 }

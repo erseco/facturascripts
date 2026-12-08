@@ -70,8 +70,7 @@ class EditGrupoClientes extends EditController
         $num = 0;
         $cliente = new Cliente();
         foreach ($codes as $code) {
-            // con solo datos propios, no se cambian los clientes de otro agente
-            if (false === $cliente->load($code) || false === $this->checkOwnerData($cliente)) {
+            if (false === $cliente->load($code)) {
                 continue;
             }
 
@@ -226,8 +225,7 @@ class EditGrupoClientes extends EditController
         $num = 0;
         $cliente = new Cliente();
         foreach ($codes as $code) {
-            // con solo datos propios, no se cambian los clientes de otro agente
-            if (false === $cliente->load($code) || false === $this->checkOwnerData($cliente)) {
+            if (false === $cliente->load($code)) {
                 continue;
             }
 

@@ -342,7 +342,7 @@ class EditUser extends EditController
                 }
 
                 // si el usuario es admin, ocultamos la pestaña EditRoleUser
-                if ($view->model->admin && $this->hasTab('EditRoleUser')) {
+                if ($view->model->admin && array_key_exists('EditRoleUser', $this->views)) {
                     $this->setSettings('EditRoleUser', 'active', false);
                 }
                 break;
