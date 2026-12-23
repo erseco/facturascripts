@@ -91,8 +91,7 @@ function modalListSearch(options) {
                     pending = false;
                     selectOnLoad = false;
                 }
-                console.error('ModalListSearch AJAX error:', msg.status, msg.responseText);
-                setAjaxErrorToast(msg);
+                alert(msg.status + " " + msg.responseText);
             }
         });
     }

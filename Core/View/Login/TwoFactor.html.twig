@@ -5,7 +5,7 @@
     <div class="container">
         <div class="row justify-content-md-center">
             <div class="col-md-6">
-                <form action="{{ asset('login') }}" method="post" class="form" data-single-submit>
+                <form action="{{ asset('login') }}" method="post" class="form">
                     {{ formToken() }}
                     <input type="hidden" name="action" value="two-factor-validation">
                     <input type="hidden" name="fsNick" value="{{ fsc.two_factor_user }}">
@@ -48,11 +48,6 @@
             </div>
         </div>
     </div>
-{% endblock %}
-
-{% block javascripts %}
-    {{ parent() }}
-    <script src="{{ asset('Dinamic/Assets/JS/SingleSubmit.js', version = true) }}"></script>
 {% endblock %}
 
 {% block css %}

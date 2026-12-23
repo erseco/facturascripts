@@ -177,22 +177,15 @@ class ReciboCliente extends ModelClass
             return;
         }
 
-        // buscamos cada día de pago en el mes del vencimiento y, si ya ha pasado, en el siguiente.
-        // Si el mes no tiene ese día (30 en febrero), se usa el último día del mes
+        // si el cliente tiene días de pago, calculamos fechas con los días de pago
         $newDates = [];
-        $expiration = strtotime($this->vencimiento);
+        $maxDay = date('t', strtotime($this->vencimiento));
         foreach ($days as $numDay) {
-            if ((int)$numDay < 1) {
-                continue;
-            }
-
-            foreach ([0, 1] as $offset) {
-                $month = strtotime(date('Y-m-01', $expiration) . ' +' . $offset . ' month');
-                $day = min((int)$numDay, (int)date('t', $month));
-                $newDate = strtotime(date('Y-m-', $month) . sprintf('%02d', $day));
-                if ($newDate >= $expiration) {
-                    $newDates[] = $newDate;
-                    break;
+            $day = min([$numDay, $maxDay]);
+            for ($num = 0; $num < 30; $num++) {
+                $newDay = date('d', strtotime($this->vencimiento . ' +' . $num . ' days'));
+                if ($newDay == $day) {
+                    $newDates[] = strtotime($this->vencimiento . ' +' . $num . ' days');
                 }
             }
         }

@@ -135,8 +135,7 @@ function widgetVarianteSearch(id, selected) {
             if (status === 'abort') {
                 return;
             }
-            console.error('WidgetVariante AJAX error:', msg.status, msg.responseText);
-            setAjaxErrorToast(msg);
+            alert(msg.status + " " + msg.responseText);
         }
     });
 }

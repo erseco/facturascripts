@@ -378,7 +378,6 @@ abstract class PDFDocument extends PDFCore
         }
 
         $this->newPage();
-        $this->pipe('insertBusinessDocFooterBeforeTotals', $model);
 
         // taxes
         $taxHeaders = [
@@ -464,13 +463,9 @@ abstract class PDFDocument extends PDFCore
             $this->insertInvoicePayMethod($model);
         }
 
-        $this->pipe('insertBusinessDocFooterAfterTotals', $model);
-
         if (!empty($this->format->texto)) {
             $this->pdf->ezText("\n" . Tools::fixHtml($this->format->texto), self::FONT_SIZE);
         }
-
-        $this->pipe('insertBusinessDocFooterAfter', $model);
     }
 
     /**

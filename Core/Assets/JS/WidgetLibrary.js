@@ -37,8 +37,7 @@ function widgetLibrarySearch(id) {
             $('div#list_' + id).html(results.html);
         },
         error: function (msg) {
-            console.error('WidgetLibrary AJAX error:', msg.status, msg.responseText);
-            setAjaxErrorToast(msg);
+            alert(msg.status + " " + msg.responseText);
         }
     });
 }
@@ -93,8 +92,7 @@ function widgetLibraryUpload(id, file) {
             }
         },
         error: function (msg) {
-            console.error('WidgetLibrary AJAX error:', msg.status, msg.responseText);
-            setAjaxErrorToast(msg);
+            alert(msg.status + " " + msg.responseText);
         }
     });
 }

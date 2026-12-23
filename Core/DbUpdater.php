@@ -38,9 +38,6 @@ final class DbUpdater
     /** @var DataBase */
     private static $db;
 
-    /** @var array */
-    private static $deferred_tables = [];
-
     /** @var string */
     private static $last_error;
 
@@ -87,15 +84,6 @@ final class DbUpdater
             return false;
         }
 
-        // las claves ajenas a tablas que todavía no existen se añadirán en una comprobación posterior
-        $deferred = false;
-        foreach ($structure['constraints'] as $key => $constraint) {
-            if ('' !== self::missingReferencedTable($table_name, $constraint['constraint'])) {
-                unset($structure['constraints'][$key]);
-                $deferred = true;
-            }
-        }
-
         $sql = self::sqlTool()->sqlCreateTable($table_name, $structure['columns'], $structure['constraints'], $structure['indexes']) . $sql_after;
         if (false === self::db()->exec($sql)) {
             self::$last_error = 'Error creating table ' . $table_name . ': ' . $sql;
@@ -107,7 +95,7 @@ final class DbUpdater
         // actualizamos las secuencias (PostgreSQL)
         self::$db->updateSequence($table_name, self::db()->getColumns($table_name));
 
-        self::save($table_name, $deferred);
+        self::save($table_name);
         self::saveChangeLog('create-table', $sql);
 
         Tools::log()->debug('table-checked', ['%tableName%' => $table_name]);
@@ -163,8 +151,7 @@ final class DbUpdater
             self::$checked_tables = json_decode($file_data, true) ?? [];
         }
 
-        // las tablas con claves ajenas pendientes no se vuelven a comprobar hasta la siguiente ejecución
-        return in_array($table_name, self::$checked_tables) || in_array($table_name, self::$deferred_tables);
+        return in_array($table_name, self::$checked_tables);
     }
 
     public static function readTableXml(string $file_path): array
@@ -236,7 +223,6 @@ final class DbUpdater
     public static function rebuild(): void
     {
         self::$checked_tables = [];
-        self::$deferred_tables = [];
 
         // eliminamos el fichero
         $file = Tools::folder('MyFiles', self::FILE_NAME);
@@ -270,13 +256,13 @@ final class DbUpdater
         // primero las columnas, para que estén disponibles cuando se añadan las restricciones
         self::compareColumns($table_name, $structure['columns'], $db_cols, $sqlQueries);
         // luego las restricciones (los DROP se añaden al principio, los ADD al final)
-        $deferred = self::compareConstraints($table_name, $structure['constraints'], $db_cons, $sqlQueries);
+        self::compareConstraints($table_name, $structure['constraints'], $db_cons, $sqlQueries);
         // finalmente los índices
         self::compareIndexes($table_name, $structure['indexes'], $db_indexes, $sqlQueries);
 
         $sql = implode('', $sqlQueries);
         if (empty($sql)) {
-            self::save($table_name, $deferred);
+            self::save($table_name);
             Tools::log()->debug('table-checked', ['%tableName%' => $table_name]);
             return true;
         }
@@ -287,7 +273,7 @@ final class DbUpdater
             return false;
         }
 
-        self::save($table_name, $deferred);
+        self::save($table_name);
         Tools::log()->debug('table-checked', ['%tableName%' => $table_name]);
 
         return true;
@@ -350,14 +336,10 @@ final class DbUpdater
         }
     }
 
-    /**
-     * Compara las restricciones del XML con las de la base de datos.
-     * Devuelve true si alguna clave ajena queda pendiente porque su tabla todavía no existe.
-     */
-    private static function compareConstraints(string $table_name, array $xml_cons, array $db_cons, array &$sqlQueries): bool
+    private static function compareConstraints(string $table_name, array $xml_cons, array $db_cons, array &$sqlQueries): void
     {
         if (empty($xml_cons) || false === Tools::config('db_foreign_keys')) {
-            return false;
+            return;
         }
 
         // recolectamos las restricciones a borrar
@@ -399,7 +381,6 @@ final class DbUpdater
         }
 
         // añadimos las nuevas restricciones al final
-        $deferred = false;
         foreach ($xml_cons as $xml_con) {
             // excluimos las claves primarias
             if (str_starts_with($xml_con['constraint'], 'PRIMARY')) {
@@ -408,22 +389,12 @@ final class DbUpdater
 
             // comprobamos si la restricción está en la base de datos
             $column = self::searchInArray($db_cons, 'name', $xml_con['name']);
-            if (!empty($column)) {
-                continue;
+            if (empty($column)) {
+                $sql_part = self::sqlTool()->sqlAddConstraint($table_name, $xml_con['name'], $xml_con['constraint']);
+                $sqlQueries[] = $sql_part;
+                self::saveChangeLog('add-constraints', $sql_part);
             }
-
-            // si la tabla referenciada todavía no existe, dejamos la clave ajena para más adelante
-            if ('' !== self::missingReferencedTable($table_name, $xml_con['constraint'])) {
-                $deferred = true;
-                continue;
-            }
-
-            $sql_part = self::sqlTool()->sqlAddConstraint($table_name, $xml_con['name'], $xml_con['constraint']);
-            $sqlQueries[] = $sql_part;
-            self::saveChangeLog('add-constraints', $sql_part);
         }
-
-        return $deferred;
     }
 
     private static function compareDataTypes(string $db_type, string $xml_type): bool
@@ -514,30 +485,6 @@ final class DbUpdater
         return null;
     }
 
-    /**
-     * Devuelve el nombre de la tabla a la que apunta la clave ajena si todavía no existe.
-     * En cualquier otro caso devuelve una cadena vacía.
-     */
-    private static function missingReferencedTable(string $table_name, string $constraint): string
-    {
-        if (false === Tools::config('db_foreign_keys')) {
-            return '';
-        }
-
-        if (1 !== preg_match('/\bREFERENCES\s+[`"]?(\w+)/i', $constraint, $matches)) {
-            return '';
-        }
-
-        // una tabla puede referenciarse a sí misma
-        $referenced = $matches[1];
-        if ($referenced === $table_name || self::db()->tableExists($referenced)) {
-            return '';
-        }
-
-        Tools::log()->debug('Foreign key of table ' . $table_name . ' deferred: table ' . $referenced . ' does not exist');
-        return $referenced;
-    }
-
     private static function needRename(array $db_cols, array $xml_col): bool
     {
         if (empty($xml_col['rename'])) {
@@ -569,14 +516,8 @@ final class DbUpdater
         return $value === '' ? null : $value;
     }
 
-    private static function save(string $table_name, bool $deferred = false): void
+    private static function save(string $table_name): void
     {
-        // con claves ajenas pendientes no guardamos la tabla, así se vuelve a comprobar en la siguiente ejecución
-        if ($deferred) {
-            self::$deferred_tables[] = $table_name;
-            return;
-        }
-
         self::$checked_tables[] = $table_name;
 
         Tools::folderCheckOrCreate(Tools::folder('MyFiles'));

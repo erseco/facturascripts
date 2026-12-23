@@ -24,7 +24,6 @@ use FacturaScripts\Core\Tools;
 use FacturaScripts\Dinamic\Lib\Accounting\InvoiceToAccounting;
 use FacturaScripts\Dinamic\Lib\ReceiptGenerator;
 use FacturaScripts\Dinamic\Model\Asiento;
-use FacturaScripts\Dinamic\Model\AttachedFileRelation;
 
 /**
  * Trait con la funcionalidad común de las facturas.
@@ -237,42 +236,18 @@ trait InvoiceTrait
 
     protected function onChangeTotal(): bool
     {
-        // guardamos los archivos adjuntos del asiento contable, para pasarlos al nuevo
+        // eliminamos el asiento contable
         $asiento = $this->getAccountingEntry();
-        $relations = [];
-        if ($asiento->exists()) {
-            $relations = $asiento->getAttachedFiles();
-            $asiento->editable = true;
-            if (false === $asiento->delete()) {
-                Tools::log()->warning('cant-remove-account-entry');
-                return false;
-            }
+        $asiento->editable = true;
+        if ($asiento->exists() && false === $asiento->delete()) {
+            Tools::log()->warning('cant-remove-account-entry');
+            return false;
         }
 
         // creamos un nuevo asiento contable
         $this->idasiento = null;
         $tool = new InvoiceToAccounting();
         $tool->generate($this);
-
-        // pasamos los archivos adjuntos al nuevo asiento contable
-        foreach ($relations as $relation) {
-            if (empty($this->idasiento)) {
-                break;
-            }
-
-            $newRelation = new AttachedFileRelation();
-            $newRelation->creationdate = $relation->creationdate;
-            $newRelation->idfile = $relation->idfile;
-            $newRelation->model = $relation->model;
-            $newRelation->modelcode = (string)$this->idasiento;
-            $newRelation->modelid = (int)$this->idasiento;
-            $newRelation->nick = $relation->nick;
-            $newRelation->observations = $relation->observations;
-            $newRelation->orden = $relation->orden;
-            if (false === $newRelation->save()) {
-                return false;
-            }
-        }
 
         // comprobamos los recibos
         $generator = new ReceiptGenerator();
