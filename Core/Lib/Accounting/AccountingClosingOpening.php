@@ -22,6 +22,7 @@ namespace FacturaScripts\Core\Lib\Accounting;
 use FacturaScripts\Core\Model\Ejercicio;
 use FacturaScripts\Core\Tools;
 use FacturaScripts\Dinamic\Model\Asiento;
+use FacturaScripts\Dinamic\Model\Cuenta;
 use FacturaScripts\Dinamic\Model\Ejercicio as DinEjercicio;
 use FacturaScripts\Dinamic\Model\Partida;
 use FacturaScripts\Dinamic\Model\Subcuenta;
@@ -78,7 +79,7 @@ class AccountingClosingOpening extends AccountingClosingBase
             return false;
         }
 
-        if ($this->copySubAccounts && !(new AccountingPlanCopy())->copy($this->exercise, $this->newExercise)) {
+        if ($this->copySubAccounts && !$this->copyAccounts()) {
             return false;
         }
 
@@ -220,6 +221,48 @@ class AccountingClosingOpening extends AccountingClosingBase
         $accounting = new AccountingCreation();
         $newSubaccount = $accounting->copySubAccountToExercise($subAccount, $this->newExercise->codejercicio);
         return $newSubaccount->idsubcuenta;
+    }
+
+    /**
+     * Copy accounts and subaccounts from exercise to new exercise
+     *
+     * @return bool
+     */
+    private function copyAccounts(): bool
+    {
+        $accounting = new AccountingCreation();
+
+        // update exercise configuration
+        $this->newExercise->longsubcuenta = $this->exercise->longsubcuenta;
+        $this->newExercise->save();
+
+        // copy accounts
+        $accounts = Cuenta::allWhereEq(
+            'codejercicio',
+            $this->exercise->codejercicio,
+            ['codcuenta' => 'ASC']
+        );
+        foreach ($accounts as $account) {
+            $newAccount = $accounting->copyAccountToExercise($account, $this->newExercise->codejercicio);
+            if (!$newAccount->exists()) {
+                return false;
+            }
+        }
+
+        // copy subaccounts
+        $subaccounts = Subcuenta::allWhereEq(
+            'codejercicio',
+            $this->exercise->codejercicio,
+            ['codsubcuenta' => 'ASC']
+        );
+        foreach ($subaccounts as $subaccount) {
+            $newSubaccount = $accounting->copySubAccountToExercise($subaccount, $this->newExercise->codejercicio);
+            if (!$newSubaccount->exists()) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

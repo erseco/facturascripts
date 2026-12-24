@@ -378,7 +378,6 @@ abstract class PDFDocument extends PDFCore
         }
 
         $this->newPage();
-        $this->pipe('insertBusinessDocFooterBeforeTotals', $model);
 
         // taxes
         $taxHeaders = [
@@ -464,13 +463,9 @@ abstract class PDFDocument extends PDFCore
             $this->insertInvoicePayMethod($model);
         }
 
-        $this->pipe('insertBusinessDocFooterAfterTotals', $model);
-
         if (!empty($this->format->texto)) {
             $this->pdf->ezText("\n" . Tools::fixHtml($this->format->texto), self::FONT_SIZE);
         }
-
-        $this->pipe('insertBusinessDocFooterAfter', $model);
     }
 
     /**
@@ -807,7 +802,7 @@ abstract class PDFDocument extends PDFCore
             try {
                 // Usar la función nativa de Cezpdf para añadir la imagen con dimensiones cuadradas
                 if ($mimeType === 'image/png') {
-                    $this->addPngFromFile($tempFile, $qrX, $qrY - $qrSize, $qrSize, $qrSize);
+                    $this->pdf->addPngFromFile($tempFile, $qrX, $qrY - $qrSize, $qrSize, $qrSize);
                 } else {
                     $this->pdf->addJpegFromFile($tempFile, $qrX, $qrY - $qrSize, $qrSize, $qrSize);
                 }
@@ -825,7 +820,7 @@ abstract class PDFDocument extends PDFCore
 
             try {
                 if ($extension === 'png') {
-                    $this->addPngFromFile($qrImage, $qrX, $qrY - $qrSize, $qrSize, $qrSize);
+                    $this->pdf->addPngFromFile($qrImage, $qrX, $qrY - $qrSize, $qrSize, $qrSize);
                 } else {
                     $this->pdf->addJpegFromFile($qrImage, $qrX, $qrY - $qrSize, $qrSize, $qrSize);
                 }

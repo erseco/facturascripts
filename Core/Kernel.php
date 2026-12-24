@@ -182,26 +182,12 @@ final class Kernel
 
         // workers
         WorkQueue::addWorker('AtributoWorker', 'Model.Atributo.Update');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.AlbaranCliente.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.AlbaranProveedor.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.Cliente.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.Contacto.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.FacturaCliente.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.FacturaProveedor.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.PedidoCliente.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.PedidoProveedor.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.PresupuestoCliente.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.PresupuestoProveedor.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.Producto.Delete');
-        WorkQueue::addWorker('AttachedFileRelationWorker', 'Model.Proveedor.Delete');
         WorkQueue::addWorker('CuentaWorker', 'Model.Cuenta.Delete');
         WorkQueue::addWorker('CuentaWorker', 'Model.Cuenta.Update');
         WorkQueue::addWorker('CuentaWorker', 'Model.Subcuenta.Delete');
         WorkQueue::addWorker('CuentaWorker', 'Model.Subcuenta.Update');
-        WorkQueue::addWorker('EjercicioWorker', 'Model.Ejercicio.AutoCreated');
         WorkQueue::addWorker('PartidaWorker', 'Model.Partida.Delete');
         WorkQueue::addWorker('PartidaWorker', 'Model.Partida.Save');
-        WorkQueue::addWorker('PartidaWorker', 'Model.Subcuenta.Recalculate');
         WorkQueue::addWorker('PurchaseDocumentWorker', 'Model.AlbaranProveedor.Update');
         WorkQueue::addWorker('PurchaseDocumentWorker', 'Model.FacturaProveedor.Update');
         WorkQueue::addWorker('PurchaseDocumentWorker', 'Model.PedidoProveedor.Update');
@@ -392,7 +378,7 @@ final class Kernel
      */
     public static function version(): float
     {
-        return 2026.91;
+        return 2026.85;
     }
 
     /**

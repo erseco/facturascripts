@@ -293,7 +293,7 @@ class Login implements ControllerInterface
         Cache::set(self::USER_LIST, $userList);
     }
 
-    private function checkFormToken(Request $request, string $seed, bool $singleUse = true): bool
+    private function checkFormToken(Request $request, string $seed): bool
     {
         $multiRequestProtection = new MultiRequestProtection();
         $multiRequestProtection->clearSeed();
@@ -309,28 +309,12 @@ class Login implements ControllerInterface
         }
 
         // comprobamos que el token no se haya usado antes
-        if ($singleUse && $multiRequestProtection->tokenExist($token)) {
+        if ($multiRequestProtection->tokenExist($token)) {
             Tools::log()->warning('duplicated-request');
             return false;
         }
 
         return true;
-    }
-
-    protected function clearCookies(Request $request): void
-    {
-        // borramos las cookies con los mismos atributos que en saveCookies para que el navegador acepte el borrado
-        $options = [
-            'expires' => time() - 3600,
-            'path' => Tools::config('route', '/'),
-            'domain' => '',
-            'secure' => $request->isSecure(),
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ];
-        setcookie('fsNick', '', $options);
-        setcookie('fsLogkey', '', $options);
-        setcookie('fsLang', '', $options);
     }
 
     protected function getIpList(): array
@@ -492,23 +476,15 @@ class Login implements ControllerInterface
 
     protected function logoutAction(Request $request): void
     {
-        // sin cookie de sesión no hay nada que cerrar: es una recarga o una vuelta atrás tras cerrar sesión
-        $cookieNick = $request->cookie('fsNick', '');
-        if (empty($cookieNick)) {
-            $this->redirectToLogin();
-            return;
-        }
-
-        // el enlace de cerrar sesión se genera en páginas con sesión, cuyo token lleva el nick.
-        // Cerrar sesión es idempotente, así que no importa que el token ya se haya usado: una segunda
-        // petición del mismo enlace (doble clic, precarga del navegador) no debe mostrar "Petición duplicada"
-        if (false === $this->checkFormToken($request, $cookieNick, false)) {
+        // el enlace de cerrar sesión se genera en páginas con sesión, cuyo token lleva el nick
+        if (false === $this->checkFormToken($request, $request->cookie('fsNick', ''))) {
             return;
         }
 
         // invalidamos la logkey en el servidor para que la cookie robada no siga siendo válida
+        $cookieNick = $request->cookie('fsNick', '');
         $cookieLogkey = $request->cookie('fsLogkey', '');
-        if ($cookieLogkey) {
+        if ($cookieNick && $cookieLogkey) {
             $user = new User();
             if ($user->load($cookieNick) && $user->verifyLogkey($cookieLogkey)) {
                 $user->newLogkey(Session::getClientIp(), $request->userAgent());
@@ -519,19 +495,26 @@ class Login implements ControllerInterface
         // limpiamos la sesión del lado servidor
         Session::set('user', null);
 
-        $this->clearCookies($request);
+        // borramos las cookies con los mismos atributos que en saveCookies para que el navegador acepte el borrado
+        $path = Tools::config('route', '/');
+        $secure = $request->isSecure();
+        $options = [
+            'expires' => time() - 3600,
+            'path' => $path,
+            'domain' => '',
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ];
+        setcookie('fsNick', '', $options);
+        setcookie('fsLogkey', '', $options);
+        setcookie('fsLang', '', $options);
 
         // regeneramos la semilla del token anti-CSRF
         $multiRequestProtection = new MultiRequestProtection();
         $multiRequestProtection->clearSeed();
 
-        // redirigimos al login para que el token no se quede en la URL ni en el historial del navegador
-        $this->redirectToLogin();
-    }
-
-    protected function redirectToLogin(): void
-    {
-        header('Location: ' . rtrim(Tools::config('route', '/'), '/') . '/login');
+        Tools::log()->notice('logout-ok');
     }
 
     protected function saveCookies(User $user, Request $request): void

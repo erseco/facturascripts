@@ -25,7 +25,6 @@ use FacturaScripts\Core\Template\ModelClass;
 use FacturaScripts\Core\Template\ModelTrait;
 use FacturaScripts\Core\Tools;
 use FacturaScripts\Core\Where;
-use FacturaScripts\Core\WorkQueue;
 use FacturaScripts\Dinamic\Model\Empresa as DinEmpresa;
 
 /**
@@ -37,12 +36,8 @@ class Ejercicio extends ModelClass
 {
     use ModelTrait;
 
-    /** Evento que se lanza cuando loadFromDate() crea un ejercicio, no al crearlo el usuario a mano. */
-    const AUTO_CREATED_EVENT = 'Model.Ejercicio.AutoCreated';
-
-    const EXERCISE_STATUS_CLOSED = 'CERRADO';
-
     const EXERCISE_STATUS_OPEN = 'ABIERTO';
+    const EXERCISE_STATUS_CLOSED = 'CERRADO';
 
     /** Clave primaria. Varchar(4). */
     public $codejercicio;
@@ -56,14 +51,14 @@ class Ejercicio extends ModelClass
     /** Fecha de inicio del ejercicio. */
     public $fechainicio;
 
-    /** ID del asiento de apertura. */
-    public $idasientoapertura;
-
     /** ID del asiento de cierre. */
     public $idasientocierre;
 
     /** ID del asiento de pérdidas y ganancias. */
     public $idasientopyg;
+
+    /** ID del asiento de apertura. */
+    public $idasientoapertura;
 
     /** Clave ajena de la tabla Empresas. */
     public $idempresa;
@@ -120,15 +115,6 @@ class Ejercicio extends ModelClass
         return Subcuenta::count($where) > 0;
     }
 
-    /** Comprueba si la fecha indicada está dentro del periodo del ejercicio. */
-    public function inRange(string $dateToCheck): bool
-    {
-        $start = strtotime($this->fechainicio);
-        $end = strtotime($this->fechafin);
-        $date = strtotime($dateToCheck);
-        return $date >= $start && $date <= $end;
-    }
-
     public function install(): string
     {
         // dependencias necesarias
@@ -141,6 +127,15 @@ class Ejercicio extends ModelClass
         return 'INSERT INTO ' . static::tableName()
             . ' (codejercicio,nombre,fechainicio,fechafin,estado,longsubcuenta,idempresa)'
             . ' VALUES (' . $code . ',' . $year . ',' . $start . ',' . $end . ',' . $state . ',10,1);';
+    }
+
+    /** Comprueba si la fecha indicada está dentro del periodo del ejercicio. */
+    public function inRange(string $dateToCheck): bool
+    {
+        $start = strtotime($this->fechainicio);
+        $end = strtotime($this->fechafin);
+        $date = strtotime($dateToCheck);
+        return $date >= $start && $date <= $end;
     }
 
     /** Devuelve true si el ejercicio está abierto. */
@@ -267,12 +262,8 @@ class Ejercicio extends ModelClass
         if ($this->exists()) {
             $this->codejercicio = '00' . $year2;
         }
-
-        // 0+idempresa+yy solo si cabe en los 4 caracteres de codejercicio (idempresa de una cifra): con dos o más
-        // cifras saldría un código de 5 o más caracteres que no se puede guardar
-        $codeCompany = sprintf('%04s', '0' . $this->idempresa . $year2);
-        if ($this->exists() && strlen($codeCompany) <= 4) {
-            $this->codejercicio = $codeCompany;
+        if ($this->exists()) {
+            $this->codejercicio = sprintf('%04s', '0' . $this->idempresa . $year2);
         }
         if ($this->exists()) {
             for ($num = 1; $num < 10000; $num++) {
@@ -284,14 +275,7 @@ class Ejercicio extends ModelClass
             }
         }
 
-        if (false === $this->save()) {
-            return false;
-        }
-
-        // avisamos de que se ha creado automáticamente, para que se copie el plan contable
-        WorkQueue::send(self::AUTO_CREATED_EVENT, (string)$this->codejercicio, ['idempresa' => $this->idempresa]);
-
-        return true;
+        return $this->save();
     }
 
     protected function saveInsert(): bool
