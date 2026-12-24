@@ -40,7 +40,7 @@ final class DataBaseTest extends TestCase
 
     public function testType(): void
     {
-        $this->assertContains($this->db->type(), ['mysql', 'postgresql', '']);
+        $this->assertContains($this->db->type(), ['mysql', 'postgresql', 'sqlite', '']);
     }
 
     public function testGetEngine(): void

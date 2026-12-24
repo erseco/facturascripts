@@ -30,7 +30,9 @@ use FacturaScripts\Core\KernelException;
 use FacturaScripts\Core\Plugins;
 use FacturaScripts\Core\Request;
 use FacturaScripts\Core\Tools;
+use FacturaScripts\Core\Base\DataBase\SqliteEngine;
 use mysqli;
+use PDO;
 
 /**
  * Controlador del instalador que configura la aplicación en su primera puesta en marcha.
@@ -166,6 +168,10 @@ class Installer implements ControllerInterface
 
     private function createDataBase(): bool
     {
+        if ('sqlite' === $this->db_type) {
+            $this->db_name = $this->sqliteName($this->db_name);
+        }
+
         $dbData = [
             'host' => $this->db_host,
             'port' => $this->db_port,
@@ -188,6 +194,9 @@ class Installer implements ControllerInterface
 
             case 'postgresql':
                 return $this->testPostgresql($dbData);
+
+            case 'sqlite':
+                return $this->testSqlite($dbData);
         }
 
         Tools::log()->critical('cant-connect-database');
@@ -489,6 +498,62 @@ class Installer implements ControllerInterface
         }
 
         return false;
+    }
+
+    /**
+     * Si no se indica una carpeta, la base de datos sqlite va a la suya propia y con un nombre que no se
+     * pueda adivinar, porque es un fichero que el servidor web podría llegar a servir.
+     */
+    private function sqliteName(string $name): string
+    {
+        if ($name === ':memory:' || strpbrk($name, '/\\') !== false) {
+            return $name;
+        }
+
+        $base = basename($name === '' ? 'facturascripts' : $name, '.sqlite');
+        return 'MyFiles/Database/' . $base . '_' . Tools::randomString(20) . '.sqlite';
+    }
+
+    private function testSqlite(array $dbData): bool
+    {
+        if (false === class_exists('PDO') || false === in_array('sqlite', PDO::getAvailableDrivers(), false)) {
+            Tools::log()->critical('php-extension-not-found', ['%extension%' => 'pdo_sqlite']);
+            return false;
+        }
+
+        try {
+            $database = SqliteEngine::getDatabasePath($dbData['name']);
+        } catch (KernelException $e) {
+            Tools::log()->critical($e->getMessage());
+            return false;
+        }
+
+        // en memoria se perdería en cada petición, y en la raíz de MyFiles es donde llegan los ficheros subidos
+        $directory = dirname($database);
+        if ($database === ':memory:' || $directory === Tools::folder('MyFiles')) {
+            Tools::log()->critical('cant-connect-database');
+            Tools::log()->critical('Invalid SQLite database path.');
+            return false;
+        }
+
+        if (false === is_dir($directory) && false === @mkdir($directory, 0755, true)) {
+            Tools::log()->critical('cant-create-folder', ['%folderName%' => $directory]);
+            return false;
+        }
+
+        try {
+            $connection = new PDO('sqlite:' . $database);
+            $connection->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+
+            // abrir el fichero no comprueba nada: hay que leer y reservar la escritura
+            $connection->query('SELECT COUNT(*) FROM sqlite_master;')->fetchAll();
+            $connection->exec('BEGIN IMMEDIATE; ROLLBACK;');
+            return true;
+        } catch (Exception $e) {
+            Tools::log()->critical('cant-connect-database');
+            Tools::log()->critical($e->getMessage());
+            return false;
+        }
     }
 
     private function versionPostgres($connection): float

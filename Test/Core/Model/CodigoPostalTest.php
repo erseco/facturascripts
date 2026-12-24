@@ -506,6 +506,7 @@ final class CodigoPostalTest extends TestCase
         $this->assertGreaterThan(0, $renamedId, 'zip-codes-city-to-rename-not-found');
 
         $this->assertIsArray($first, 'zip-codes-data-file-not-found');
+        $this->assertGreaterThan(0, $first['added'], 'zip-codes-not-added');
         $this->assertGreaterThan(0, $first['discarded'], 'zip-codes-wrong-city-not-discarded');
         $this->assertEquals($total, $first['added'] + $first['discarded'], 'zip-codes-bad-totals');
         $this->assertEquals($first['added'], $count, 'zip-codes-bad-count');
